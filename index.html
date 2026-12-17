@@ -472,18 +472,21 @@
   function renderSheetTabs(fileName, timeStr) {
     const bar = document.getElementById('sheetBar');
     const tabsEl = document.getElementById('sheetTabs');
-    if (!sheetNamesList || sheetNamesList.length <= 1) {
+    if (!sheetNamesList || sheetNamesList.length === 0) {
       bar.classList.remove('show');
       tabsEl.innerHTML = '';
       return;
     }
     bar.classList.add('show');
     tabsEl.innerHTML = '';
-    sheetNamesList.forEach(sName => {
+    sheetNamesList.forEach((sName, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'sheet-tab' + (sName === currentSheetName ? ' active' : '');
-      btn.textContent = sName;
+      const trimmed = String(sName).trim();
+      const label = /^\d+$/.test(trimmed) ? trimmed + '시트' : (trimmed || (idx + 1) + '시트');
+      btn.textContent = label;
+      btn.title = '원본 시트명: ' + sName;
       btn.onclick = () => switchSheet(sName, fileName, timeStr);
       tabsEl.appendChild(btn);
     });
