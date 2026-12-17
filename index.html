@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>재고 빠른 상담 매칭기 v8</title>
+  <title>Matching Box_v8</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png" />
@@ -244,8 +244,8 @@
     <!-- 1. 엑셀 드래그 앤 드롭 업로드 -->
     <div class="card">
       <div class="drop-zone" id="dropZone">
-        <strong>엑셀 파일(.xlsx, .xls, .csv)을 여기에 드래그하거나 클릭하여 선택</strong>
-        <p id="dataStatus">업로드된 재고 파일 없음 (1행이 열 제목으로 자동 인식됩니다)</p>
+        <strong>엑셀 파일 드롭하거나 클릭</strong>
+        <p id="dataStatus">정확하고 빠른 매칭서비스</p>
         <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden />
       </div>
     </div>
@@ -253,15 +253,15 @@
     <!-- 2. 1행 헤더 열 선택 + 헤더 즐겨찾기 프리셋 -->
     <div class="card hidden" id="filterColCard">
       <div class="card-title">
-        <span>1) 필터·결과 공통 표시 열 선택 (1행 헤더 기준)</span>
+        <span>1) 헤더 필터</span>
         <div class="row">
-          <button class="btn btn-fav btn-sm" id="btnSaveHeaderFav">★ 현재 선택 열 즐겨찾기 저장</button>
+          <button class="btn btn-fav btn-sm" id="btnSaveHeaderFav">★ 즐겨찾기 저장</button>
           <button class="btn btn-sub btn-sm" id="btnFilterAll">전체 선택</button>
           <button class="btn btn-sub btn-sm" id="btnFilterNone">전체 해제</button>
         </div>
       </div>
       <div class="fav-presets-bar hidden" id="headerFavBar">
-        <span class="bar-label" style="color:#92400e;">★ 저장된 헤더 조합:</span>
+        <span class="bar-label" style="color:#92400e;">★헤더 조합:</span>
         <div id="headerFavList" class="row" style="gap:5px;"></div>
       </div>
       <div class="col-selector" id="filterColSelector"></div>
@@ -270,15 +270,15 @@
     <!-- 3. 지정 열의 데이터값 필터 -->
     <div class="card hidden" id="filterValCard">
       <div class="card-title">
-        <span>2) 지정 열의 데이터 선택 (매칭률 우선 · 검색어 Bold 강조)</span>
+        <span>2) 데이터 Box</span>
         <div class="row">
           <label style="font-size:12px; font-weight:500; display:flex; align-items:center; gap:4px; cursor:pointer;">
             <input type="checkbox" id="groupDup" checked />
-            동일옵션 중복 묶어보기
+            동일옵션 묶어보기
           </label>
           <label style="font-size:12px; font-weight:500; display:flex; align-items:center; gap:4px; cursor:pointer;">
             <input type="checkbox" id="matchMode" checked />
-            부분 일치도 적합도순 정렬
+            부분 일치 적합도순 정렬
           </label>
         </div>
       </div>
@@ -290,7 +290,7 @@
       <div id="exportArea">
         <div class="export-header">
           <div>
-            <h2>재고 상담 매칭 결과</h2>
+            <h2>재고 매칭 결과</h2>
             <div class="sub" id="exportMeta">출력 일시: -</div>
           </div>
           <div style="font-size:12px; font-weight:700; color:var(--pri);" id="resultSummary">검색 결과</div>
