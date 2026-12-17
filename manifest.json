@@ -1,5 +1,5 @@
 {
-  "name": "재고 빠른 상담 매칭기 v8",
+  "name": "Matching Box",
   "short_name": "재고매칭",
   "start_url": "./index.html",
   "scope": "./",

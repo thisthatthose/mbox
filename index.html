@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Matching Box_v8</title>
+  <title>Matching Box</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
   <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png" />
@@ -116,6 +116,18 @@
     .drop-zone p { margin: 4px 0 0; font-size: 12px; color: var(--mut); }
     .drop-zone strong { font-size: 13px; color: var(--pri); }
 
+    .sheet-bar {
+      display: none; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding: 8px 10px;
+      background: #f8fafc; border: 1px solid var(--bd-light); border-radius: 8px; align-items: center;
+    }
+    .sheet-bar.show { display: flex; }
+    .sheet-tab {
+      padding: 5px 11px; border-radius: 7px; border: 1.5px solid var(--bd);
+      background: #fff; color: var(--txt); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .sheet-tab:hover { border-color: var(--acc); }
+    .sheet-tab.active { background: var(--pri); color: #fff; border-color: var(--pri); }
+
     /* 1) 헤더 선택 체크박스 그룹 */
     .col-selector {
       display: flex; flex-wrap: wrap; gap: 6px; padding: 8px;
@@ -213,7 +225,7 @@
   <!-- 상단 고정: 헤더 + 포함/불포함 검색박스 + 버튼박스 -->
   <div class="sticky-top">
     <header>
-      <h1>재고 빠른 상담 매칭기 v8</h1>
+      <h1>Matching Box</h1>
       <div class="row">
         <button class="btn btn-sub btn-sm" id="btnReset">초기화</button>
         <button class="btn btn-acc btn-sm" id="btnExportPNG">PNG 출력(A4)</button>
@@ -247,6 +259,10 @@
         <strong>엑셀 파일 드롭하거나 클릭</strong>
         <p id="dataStatus">정확하고 빠른 매칭서비스</p>
         <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden />
+      </div>
+      <div class="sheet-bar" id="sheetBar">
+        <span class="bar-label">시트 선택:</span>
+        <div id="sheetTabs" class="row" style="gap:5px;"></div>
       </div>
     </div>
 
@@ -302,6 +318,9 @@
   </div>
 
 <script>
+  let workbookData = null;
+  let sheetNamesList = [];
+  let currentSheetName = '';
   let rawRows = [];
   let headers = [];
   let activeCols = new Set();
@@ -415,17 +434,114 @@
     if (e.target.files && e.target.files[0]) handleFile(e.target.files[0]);
   });
 
+  function extractRowsFromSheet(wb, sheetName) {
+    const ws = wb.Sheets[sheetName];
+    if (!ws) return [];
+    const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+    if (!matrix || !matrix.length) return [];
+
+    // 빈 행 건너뛰고 첫 유효 행을 헤더로 사용
+    let headerRowIdx = -1;
+    for (let i = 0; i < matrix.length; i++) {
+      if (matrix[i].some(cell => String(cell).trim() !== '')) {
+        headerRowIdx = i;
+        break;
+      }
+    }
+    if (headerRowIdx === -1) return [];
+
+    const rawHeaderRow = matrix[headerRowIdx];
+    const cleanHeaders = rawHeaderRow.map((h, idx) => {
+      const t = String(h).trim();
+      return t !== '' ? t : '열_' + (idx + 1);
+    });
+
+    const parsedRows = [];
+    for (let r = headerRowIdx + 1; r < matrix.length; r++) {
+      const rowArr = matrix[r];
+      if (!rowArr || !rowArr.some(cell => String(cell).trim() !== '')) continue;
+      const obj = {};
+      cleanHeaders.forEach((colName, cIdx) => {
+        obj[colName] = rowArr[cIdx] !== undefined && rowArr[cIdx] !== null ? rowArr[cIdx] : '';
+      });
+      parsedRows.push(obj);
+    }
+    return parsedRows;
+  }
+
+  function renderSheetTabs(fileName, timeStr) {
+    const bar = document.getElementById('sheetBar');
+    const tabsEl = document.getElementById('sheetTabs');
+    if (!sheetNamesList || sheetNamesList.length <= 1) {
+      bar.classList.remove('show');
+      tabsEl.innerHTML = '';
+      return;
+    }
+    bar.classList.add('show');
+    tabsEl.innerHTML = '';
+    sheetNamesList.forEach(sName => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sheet-tab' + (sName === currentSheetName ? ' active' : '');
+      btn.textContent = sName;
+      btn.onclick = () => switchSheet(sName, fileName, timeStr);
+      tabsEl.appendChild(btn);
+    });
+  }
+
+  function switchSheet(sheetName, fileName, timeStr) {
+    if (!workbookData) return;
+    const rows = extractRowsFromSheet(workbookData, sheetName);
+    if (!rows.length) {
+      alert('"' + sheetName + '" 시트에 데이터가 없습니다.');
+      return;
+    }
+    currentSheetName = sheetName;
+    initData(rows, fileName, timeStr, sheetName);
+    renderSheetTabs(fileName, timeStr);
+    saveCache({
+      rows,
+      name: fileName,
+      time: timeStr,
+      sheetName,
+      sheetNames: sheetNamesList
+    });
+  }
+
   function handleFile(file) {
     const reader = new FileReader();
     reader.onload = ev => {
       try {
         const wb = XLSX.read(ev.target.result, { type: 'array' });
-        const ws = wb.Sheets[wb.SheetNames[0]];
-        const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
-        if (!rows.length) return alert('데이터가 비어 있습니다.');
+        workbookData = wb;
+        sheetNamesList = wb.SheetNames || [];
+        if (!sheetNamesList.length) return alert('시트를 찾을 수 없습니다.');
+
+        let chosenSheet = sheetNamesList[0];
+        let rows = extractRowsFromSheet(wb, chosenSheet);
+        if (!rows.length) {
+          for (const sName of sheetNamesList) {
+            const candidate = extractRowsFromSheet(wb, sName);
+            if (candidate.length > 0) {
+              chosenSheet = sName;
+              rows = candidate;
+              break;
+            }
+          }
+        }
+        if (!rows.length) return alert('모든 시트에 데이터가 비어 있습니다.');
+
+        currentSheetName = chosenSheet;
         const timeStr = new Date().toLocaleString('ko-KR');
-        initData(rows, file.name, timeStr);
-        saveCache({ rows, name: file.name, time: timeStr });
+        initData(rows, file.name, timeStr, chosenSheet);
+        renderSheetTabs(file.name, timeStr);
+        saveCache({
+          rows,
+          name: file.name,
+          time: timeStr,
+          sheetName: chosenSheet,
+          sheetNames: sheetNamesList
+        });
       } catch (err) {
         alert('엑셀 파일을 읽는 중 오류가 발생했습니다.');
       }
@@ -433,7 +549,7 @@
     reader.readAsArrayBuffer(file);
   }
 
-  function initData(rows, name, time) {
+  function initData(rows, name, time, sheetName) {
     rawRows = rows;
     headers = Object.keys(rows[0]).filter(h => String(h).trim() !== '');
     selectedVals = {};
@@ -445,7 +561,9 @@
     );
     if (activeCols.size === 0) activeCols = new Set(headers.slice(0, 5));
 
-    document.getElementById('dataStatus').textContent = '불러온 파일: ' + name + ' · 총 ' + rows.length.toLocaleString() + '행 (' + time + ')';
+    const sheetLabel = sheetName ? ' [' + sheetName + ']' : '';
+    document.getElementById('dataStatus').textContent =
+      '불러온 파일: ' + name + sheetLabel + ' · 총 ' + rows.length.toLocaleString() + '행 (' + time + ')';
     document.getElementById('filterColCard').classList.remove('hidden');
     document.getElementById('filterValCard').classList.remove('hidden');
     document.getElementById('resultCard').classList.remove('hidden');
@@ -929,7 +1047,10 @@
 
   loadCache(cached => {
     if (cached && cached.rows && cached.rows.length) {
-      initData(cached.rows, cached.name, cached.time);
+      sheetNamesList = cached.sheetNames || (cached.sheetName ? [cached.sheetName] : []);
+      currentSheetName = cached.sheetName || '';
+      initData(cached.rows, cached.name, cached.time, currentSheetName);
+      renderSheetTabs(cached.name, cached.time);
     }
   });
 
