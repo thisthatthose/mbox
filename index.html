@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>재고 빠른 상담 매칭기 v8</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" sizes="512x512" href="icon-512.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="재고매칭" />
+  <meta name="theme-color" content="#002c5f" />
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --pri: #002c5f;
+      --acc: #007fa8;
+      --fav: #d97706;
+      --fav-bg: #fffbeb;
+      --txt: #0f172a;
+      --mut: #64748b;
+      --bd: #cbd5e1;
+      --bd-light: #e2e8f0;
+      --ok-bg: #dcfce7;
+      --ok-txt: #166534;
+      --warn-bg: #fef3c7;
+      --warn-txt: #92400e;
+      --err-bg: #fee2e2;
+      --err-txt: #991b1b;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--txt); padding-bottom: 56px; }
+
+    /* 상단 고정 영역 */
+    .sticky-top {
+      position: sticky; top: 0; z-index: 30;
+      background: var(--pri); color: #fff;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.15);
+    }
+    header {
+      padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      max-width: 1040px; margin: 0 auto;
+    }
+    header h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.3px; }
+    .sticky-search-bar {
+      background: #f8fafc; color: var(--txt);
+      border-bottom: 1px solid var(--bd);
+      padding: 8px 14px;
+    }
+    .sticky-inner { max-width: 1040px; margin: 0 auto; }
+    .search-grid {
+      display: grid; grid-template-columns: 1.4fr 1fr; gap: 8px;
+    }
+    @media (max-width: 640px) {
+      .search-grid { grid-template-columns: 1fr; }
+    }
+    .search-box-wrap { display: flex; flex-direction: column; gap: 3px; }
+    .search-box-wrap label { font-size: 11px; font-weight: 700; color: var(--mut); }
+    .search-box-wrap input[type="text"] {
+      width: 100%; padding: 8px 11px; border: 1.5px solid var(--pri);
+      border-radius: 8px; font-size: 13.5px; margin: 0; background: #fff;
+    }
+    .search-box-wrap input.exclude-input { border-color: #dc2626; }
+    .search-box-wrap input[type="text"]:focus { outline: none; border-color: var(--acc); }
+
+    /* 상단 고정 키워드 버튼박스 & 선택 조건 */
+    .active-bar {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; align-items: center;
+      font-size: 12px;
+    }
+    .bar-label { font-weight: 700; color: var(--mut); margin-right: 2px; font-size: 11px; }
+    .kw-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 9px; border-radius: 16px; font-size: 12px; font-weight: 700;
+      border: 1.5px solid #0284c7; background: #e0f2fe; color: #0c4a6e; cursor: pointer;
+    }
+    .kw-btn.sel { border-color: var(--pri); background: var(--pri); color: #fff; }
+    .kw-btn.excl { border-color: #dc2626; background: #fee2e2; color: #991b1b; }
+    .kw-btn .x { opacity: 0.8; font-weight: 700; }
+
+    .container { max-width: 1040px; margin: 0 auto; padding: 12px 14px; }
+    .card {
+      background: var(--card); border-radius: 12px; padding: 14px;
+      margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+      border: 1px solid var(--bd-light);
+    }
+    .card-title {
+      font-size: 14px; font-weight: 700; color: var(--txt);
+      margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .btn {
+      background: var(--pri); color: #fff; border: none; padding: 7px 12px;
+      border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .btn:hover { opacity: 0.92; }
+    .btn-sub { background: #e2e8f0; color: #1e293b; }
+    .btn-acc { background: var(--acc); color: #fff; }
+    .btn-ok { background: #15803d; color: #fff; }
+    .btn-fav { background: var(--fav); color: #fff; }
+    .btn-sm { padding: 5px 9px; font-size: 11px; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+    /* 드래그 앤 드롭 */
+    .drop-zone {
+      border: 2px dashed var(--bd); border-radius: 10px; padding: 16px 12px;
+      text-align: center; background: #f8fafc; cursor: pointer; transition: 0.15s;
+    }
+    .drop-zone.dragover { border-color: var(--acc); background: #e0f2fe; }
+    .drop-zone p { margin: 4px 0 0; font-size: 12px; color: var(--mut); }
+    .drop-zone strong { font-size: 13px; color: var(--pri); }
+
+    /* 1) 헤더 선택 체크박스 그룹 */
+    .col-selector {
+      display: flex; flex-wrap: wrap; gap: 6px; padding: 8px;
+      background: #f8fafc; border: 1px solid var(--bd-light); border-radius: 8px;
+    }
+    .col-check {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 4px 9px; border-radius: 6px; border: 1px solid var(--bd-light);
+      background: #fff; font-size: 12px; cursor: pointer; user-select: none;
+    }
+    .col-check input { margin: 0; accent-color: var(--pri); cursor: pointer; }
+    .col-check.checked { border-color: var(--acc); background: #f0f9ff; font-weight: 600; color: var(--pri); }
+
+    /* 1) 헤더 즐겨찾기 프리셋 바 */
+    .fav-presets-bar {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; align-items: center;
+      padding: 7px 9px; background: var(--fav-bg); border: 1px solid #fcd34d; border-radius: 8px;
+    }
+    .preset-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 9px; border-radius: 14px; font-size: 12px; font-weight: 600;
+      background: #fff; border: 1px solid #f59e0b; color: #92400e; cursor: pointer;
+    }
+    .preset-chip:hover { background: #fef3c7; }
+    .preset-chip .del { color: #b45309; font-weight: 700; padding-left: 2px; }
+
+    /* 2) 필터 데이터값 칩 */
+    .filter-block { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--bd-light); }
+    .filter-header {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; font-weight: 700; color: var(--mut); margin-bottom: 6px; gap: 8px; flex-wrap: wrap;
+    }
+    .chips { display: flex; gap: 6px; flex-wrap: wrap; max-height: 150px; overflow-y: auto; padding: 2px 0; }
+    .chip {
+      padding: 4px 10px; border-radius: 16px; border: 1.5px solid var(--bd);
+      background: #fff; font-size: 12px; cursor: pointer; color: var(--txt);
+      display: inline-flex; align-items: center; gap: 4px; font-weight: 400;
+      text-align: left; line-height: 1.35;
+    }
+    .chip:hover { border-color: var(--acc); }
+    .chip.active { background: var(--pri) !important; color: #fff !important; border-color: var(--pri) !important; font-weight: 700; }
+    .chip.active .hl-bold { font-weight: 800; text-decoration: underline; text-underline-offset: 2px; }
+    .chip.zero { opacity: 0.4; background: #f1f5f9; }
+    .chip.excluded {
+      background: #fee2e2; border-color: #ef4444; color: #991b1b; text-decoration: line-through;
+    }
+
+    /* 일치 텍스트 Bold 처리 */
+    .hl-bold {
+      font-weight: 800;
+      color: inherit;
+      background: transparent;
+      padding: 0;
+      border: none;
+    }
+
+    /* 결과 영역 (A4 출력 대상) */
+    #exportArea { background: #fff; padding: 10px; border-radius: 8px; }
+    .export-header {
+      border-bottom: 2px solid var(--pri); padding-bottom: 8px; margin-bottom: 10px;
+      display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 6px;
+    }
+    .export-header h2 { margin: 0; font-size: 16px; color: var(--pri); }
+    .export-header .sub { font-size: 11px; color: var(--mut); }
+
+    .result-item {
+      border: 1px solid var(--bd-light); border-radius: 9px; padding: 10px;
+      margin-bottom: 8px; background: #fff; page-break-inside: avoid; break-inside: avoid;
+    }
+    .result-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+    .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 6px;
+      font-size: 11px; font-weight: 700;
+    }
+    .b-100 { background: var(--ok-bg); color: var(--ok-txt); }
+    .b-part { background: var(--warn-bg); color: var(--warn-txt); }
+    .b-dup { background: #e0e7ff; color: #3730a3; }
+    .b-miss { background: var(--err-bg); color: var(--err-txt); font-weight: 600; }
+
+    .result-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 5px 8px; font-size: 11.5px;
+    }
+    .kv { background: #f8fafc; padding: 4px 7px; border-radius: 5px; border: 1px solid #eef2f6; }
+    .kv .k { color: var(--mut); font-size: 10px; display: block; margin-bottom: 1px; }
+    .kv .v { color: var(--txt); font-weight: 500; word-break: break-all; }
+    .kv.mismatch { background: #fef2f2; border-color: #fecaca; }
+    .kv.mismatch .v { color: var(--err-txt); }
+
+    .hidden { display: none; }
+    .empty-msg { font-size: 13px; color: var(--mut); text-align: center; padding: 18px 0; }
+  </style>
+</head>
+<body>
+  <!-- 상단 고정: 헤더 + 포함/불포함 검색박스 + 버튼박스 -->
+  <div class="sticky-top">
+    <header>
+      <h1>재고 빠른 상담 매칭기 v8</h1>
+      <div class="row">
+        <button class="btn btn-sub btn-sm" id="btnReset">초기화</button>
+        <button class="btn btn-acc btn-sm" id="btnExportPNG">PNG 출력(A4)</button>
+        <button class="btn btn-ok btn-sm" id="btnExportPDF">PDF 출력(A4)</button>
+      </div>
+    </header>
+    <div class="sticky-search-bar">
+      <div class="sticky-inner">
+        <div class="search-grid">
+          <div class="search-box-wrap">
+            <label for="keywordInput">포함 검색어 (띄어쓰기 구분, 일치 텍스트 Bold 강조)</label>
+            <input type="text" id="keywordInput" placeholder="예: 하이 인스 블랙" />
+          </div>
+          <div class="search-box-wrap">
+            <label for="excludeInput">불포함(제외) 검색어 (띄어쓰기 구분)</label>
+            <input type="text" id="excludeInput" class="exclude-input" placeholder="예: 디젤 화이트 선루프" />
+          </div>
+        </div>
+        <div class="active-bar" id="activeSummaryBar">
+          <span class="bar-label">적용 조건:</span>
+          <span style="color:var(--mut); font-size:11px;">선택된 조건이나 검색어가 없습니다.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="container">
+    <!-- 1. 엑셀 드래그 앤 드롭 업로드 -->
+    <div class="card">
+      <div class="drop-zone" id="dropZone">
+        <strong>엑셀 파일(.xlsx, .xls, .csv)을 여기에 드래그하거나 클릭하여 선택</strong>
+        <p id="dataStatus">업로드된 재고 파일 없음 (1행이 열 제목으로 자동 인식됩니다)</p>
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden />
+      </div>
+    </div>
+
+    <!-- 2. 1행 헤더 열 선택 + 헤더 즐겨찾기 프리셋 -->
+    <div class="card hidden" id="filterColCard">
+      <div class="card-title">
+        <span>1) 필터·결과 공통 표시 열 선택 (1행 헤더 기준)</span>
+        <div class="row">
+          <button class="btn btn-fav btn-sm" id="btnSaveHeaderFav">★ 현재 선택 열 즐겨찾기 저장</button>
+          <button class="btn btn-sub btn-sm" id="btnFilterAll">전체 선택</button>
+          <button class="btn btn-sub btn-sm" id="btnFilterNone">전체 해제</button>
+        </div>
+      </div>
+      <div class="fav-presets-bar hidden" id="headerFavBar">
+        <span class="bar-label" style="color:#92400e;">★ 저장된 헤더 조합:</span>
+        <div id="headerFavList" class="row" style="gap:5px;"></div>
+      </div>
+      <div class="col-selector" id="filterColSelector"></div>
+    </div>
+
+    <!-- 3. 지정 열의 데이터값 필터 -->
+    <div class="card hidden" id="filterValCard">
+      <div class="card-title">
+        <span>2) 지정 열의 데이터 선택 (매칭률 우선 · 검색어 Bold 강조)</span>
+        <div class="row">
+          <label style="font-size:12px; font-weight:500; display:flex; align-items:center; gap:4px; cursor:pointer;">
+            <input type="checkbox" id="groupDup" checked />
+            동일옵션 중복 묶어보기
+          </label>
+          <label style="font-size:12px; font-weight:500; display:flex; align-items:center; gap:4px; cursor:pointer;">
+            <input type="checkbox" id="matchMode" checked />
+            부분 일치도 적합도순 정렬
+          </label>
+        </div>
+      </div>
+      <div id="filterValContainer"></div>
+    </div>
+
+    <!-- 4. 검색 결과 (A4 출력 영역) -->
+    <div class="card hidden" id="resultCard">
+      <div id="exportArea">
+        <div class="export-header">
+          <div>
+            <h2>재고 상담 매칭 결과</h2>
+            <div class="sub" id="exportMeta">출력 일시: -</div>
+          </div>
+          <div style="font-size:12px; font-weight:700; color:var(--pri);" id="resultSummary">검색 결과</div>
+        </div>
+        <div id="resultKwButtons" class="active-bar" style="margin-bottom:10px;"></div>
+        <div id="resultList"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  let rawRows = [];
+  let headers = [];
+  let activeCols = new Set();
+  let selectedVals = {};
+  let headerFavs = [];
+
+  const DB_NAME = 'StockMatcherDB_v8', STORE = 'data';
+  const HEADER_FAV_KEY = 'stock_matcher_header_favs_v1';
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function escapeRegExp(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function highlightKeywordsHtml(text, keywords) {
+    const safeText = String(text);
+    if (!keywords || !keywords.length) return escapeHtml(safeText);
+
+    const uniqueKws = [...new Set(keywords.map(k => k.trim()).filter(Boolean))]
+      .sort((a, b) => b.length - a.length);
+    if (!uniqueKws.length) return escapeHtml(safeText);
+
+    const lowerSet = new Set(uniqueKws.map(k => k.toLowerCase()));
+    const pattern = new RegExp('(' + uniqueKws.map(k => escapeRegExp(k)).join('|') + ')', 'gi');
+    const parts = safeText.split(pattern);
+
+    return parts.map(part => {
+      if (lowerSet.has(part.toLowerCase())) {
+        return '<strong class="hl-bold">' + escapeHtml(part) + '</strong>';
+      }
+      return escapeHtml(part);
+    }).join('');
+  }
+
+  try { headerFavs = JSON.parse(localStorage.getItem(HEADER_FAV_KEY) || '[]'); } catch (_) { headerFavs = []; }
+  function saveHeaderFavs() { try { localStorage.setItem(HEADER_FAV_KEY, JSON.stringify(headerFavs)); } catch (_) {} }
+
+  function renderHeaderFavs() {
+    const bar = document.getElementById('headerFavBar');
+    const list = document.getElementById('headerFavList');
+    if (headerFavs.length === 0) {
+      bar.classList.add('hidden');
+      return;
+    }
+    bar.classList.remove('hidden');
+    list.innerHTML = '';
+    headerFavs.forEach((fav, idx) => {
+      const wrap = document.createElement('span');
+      wrap.className = 'preset-chip';
+      wrap.title = fav.cols.join(', ');
+      const txt = document.createElement('span');
+      txt.textContent = fav.name + ' (' + fav.cols.length + ')';
+      txt.onclick = () => {
+        activeCols = new Set(fav.cols.filter(c => headers.includes(c)));
+        Object.keys(selectedVals).forEach(k => { if (!activeCols.has(k)) delete selectedVals[k]; });
+        renderColSelectors();
+        render();
+      };
+      const del = document.createElement('span');
+      del.className = 'del';
+      del.textContent = '×';
+      del.onclick = e => {
+        e.stopPropagation();
+        headerFavs.splice(idx, 1);
+        saveHeaderFavs();
+        renderHeaderFavs();
+      };
+      wrap.appendChild(txt);
+      wrap.appendChild(del);
+      list.appendChild(wrap);
+    });
+  }
+
+  function saveCache(obj) {
+    try {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = e => e.target.result.createObjectStore(STORE);
+      req.onsuccess = e => e.target.result.transaction(STORE, 'readwrite').objectStore(STORE).put(obj, 'latest');
+    } catch (_) {}
+  }
+  function loadCache(cb) {
+    try {
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = e => e.target.result.createObjectStore(STORE);
+      req.onsuccess = e => {
+        const g = e.target.result.transaction(STORE, 'readonly').objectStore(STORE).get('latest');
+        g.onsuccess = () => cb(g.result);
+      };
+    } catch (_) { cb(null); }
+  }
+
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  dropZone.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', e => {
+    if (e.target.files && e.target.files[0]) handleFile(e.target.files[0]);
+  });
+
+  function handleFile(file) {
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const wb = XLSX.read(ev.target.result, { type: 'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+        if (!rows.length) return alert('데이터가 비어 있습니다.');
+        const timeStr = new Date().toLocaleString('ko-KR');
+        initData(rows, file.name, timeStr);
+        saveCache({ rows, name: file.name, time: timeStr });
+      } catch (err) {
+        alert('엑셀 파일을 읽는 중 오류가 발생했습니다.');
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function initData(rows, name, time) {
+    rawRows = rows;
+    headers = Object.keys(rows[0]).filter(h => String(h).trim() !== '');
+    selectedVals = {};
+    activeCols = new Set(
+      headers.filter(h => {
+        const uniq = new Set(rows.map(r => String(r[h]).trim()).filter(Boolean));
+        return uniq.size >= 1 && uniq.size <= 60;
+      }).slice(0, 5)
+    );
+    if (activeCols.size === 0) activeCols = new Set(headers.slice(0, 5));
+
+    document.getElementById('dataStatus').textContent = '불러온 파일: ' + name + ' · 총 ' + rows.length.toLocaleString() + '행 (' + time + ')';
+    document.getElementById('filterColCard').classList.remove('hidden');
+    document.getElementById('filterValCard').classList.remove('hidden');
+    document.getElementById('resultCard').classList.remove('hidden');
+
+    renderHeaderFavs();
+    renderColSelectors();
+    render();
+  }
+
+  function renderColSelectors() {
+    const fc = document.getElementById('filterColSelector');
+    fc.innerHTML = '';
+    headers.forEach(h => {
+      const label = document.createElement('label');
+      const checked = activeCols.has(h);
+      label.className = 'col-check ' + (checked ? 'checked' : '');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = checked;
+      cb.onchange = () => {
+        if (cb.checked) activeCols.add(h);
+        else { activeCols.delete(h); delete selectedVals[h]; }
+        renderColSelectors();
+        render();
+      };
+      label.appendChild(cb);
+      label.appendChild(document.createTextNode(h));
+      fc.appendChild(label);
+    });
+  }
+
+  function getKeywords() {
+    return document.getElementById('keywordInput').value.trim().split(/\s+/).filter(Boolean);
+  }
+  function getExcludes() {
+    return document.getElementById('excludeInput').value.trim().split(/\s+/).filter(Boolean);
+  }
+  function removeKeyword(kw) {
+    const kws = getKeywords().filter(k => k !== kw);
+    document.getElementById('keywordInput').value = kws.join(' ');
+    render();
+  }
+  function removeExclude(ex) {
+    const exs = getExcludes().filter(e => e !== ex);
+    document.getElementById('excludeInput').value = exs.join(' ');
+    render();
+  }
+
+  function getMatchedKeywordIndices(text, keywordsLower) {
+    const t = text.toLowerCase();
+    const idxs = [];
+    for (let i = 0; i < keywordsLower.length; i++) {
+      if (t.includes(keywordsLower[i])) idxs.push(i);
+    }
+    return idxs;
+  }
+
+  function renderTopBars(keywords, excludes, activeCondCols) {
+    const bar = document.getElementById('activeSummaryBar');
+    bar.innerHTML = '<span class="bar-label">적용 조건:</span>';
+    let hasAny = false;
+
+    activeCondCols.forEach(col => {
+      selectedVals[col].forEach(val => {
+        hasAny = true;
+        const b = document.createElement('button');
+        b.className = 'kw-btn sel';
+        b.innerHTML = escapeHtml(col) + ': ' + escapeHtml(val) + ' <span class="x">×</span>';
+        b.onclick = () => {
+          selectedVals[col].delete(val);
+          if (selectedVals[col].size === 0) delete selectedVals[col];
+          render();
+        };
+        bar.appendChild(b);
+      });
+    });
+
+    keywords.forEach(kw => {
+      hasAny = true;
+      const b = document.createElement('button');
+      b.className = 'kw-btn';
+      b.innerHTML = '포함: ' + escapeHtml(kw) + ' <span class="x">×</span>';
+      b.onclick = () => removeKeyword(kw);
+      bar.appendChild(b);
+    });
+
+    excludes.forEach(ex => {
+      hasAny = true;
+      const b = document.createElement('button');
+      b.className = 'kw-btn excl';
+      b.innerHTML = '제외: ' + escapeHtml(ex) + ' <span class="x">×</span>';
+      b.onclick = () => removeExclude(ex);
+      bar.appendChild(b);
+    });
+
+    if (!hasAny) {
+      const s = document.createElement('span');
+      s.style.cssText = 'color:var(--mut); font-size:11px;';
+      s.textContent = '선택된 조건이나 검색어가 없습니다.';
+      bar.appendChild(s);
+    }
+  }
+
+  function render() {
+    if (!rawRows.length) return;
+    const keywords = getKeywords();
+    const keywordsLower = keywords.map(k => k.toLowerCase());
+    const excludes = getExcludes();
+    const excludesLower = excludes.map(e => e.toLowerCase());
+    const allowPartial = document.getElementById('matchMode').checked;
+    const groupDup = document.getElementById('groupDup').checked;
+    const activeCondCols = Object.keys(selectedVals).filter(k => activeCols.has(k) && selectedVals[k].size > 0);
+    const totalConds = activeCondCols.length + keywords.length;
+    const displayCols = headers.filter(h => activeCols.has(h));
+
+    renderTopBars(keywords, excludes, activeCondCols);
+
+    const baseRows = rawRows.filter(row => {
+      if (!excludesLower.length) return true;
+      const txt = headers.map(h => String(row[h])).join(' ').toLowerCase();
+      return !excludesLower.some(ex => txt.includes(ex));
+    });
+
+    const fv = document.getElementById('filterValContainer');
+    fv.innerHTML = '';
+    if (displayCols.length === 0) {
+      fv.innerHTML = '<div class="empty-msg">위 [1) 필터·결과 공통 표시 열 선택]에서 하나 이상 체크해주세요.</div>';
+    } else {
+      displayCols.forEach(col => {
+        const block = document.createElement('div');
+        block.className = 'filter-block';
+
+        const headerDiv = document.createElement('div');
+        headerDiv.className = 'filter-header';
+
+        const allVals = [...new Set(baseRows.map(r => String(r[col]).trim()).filter(Boolean))];
+        const titleSpan = document.createElement('span');
+        titleSpan.textContent = col + ' (데이터 ' + allVals.length + '개)';
+        headerDiv.appendChild(titleSpan);
+        block.appendChild(headerDiv);
+
+        const chipsDiv = document.createElement('div');
+        chipsDiv.className = 'chips';
+
+        const valStats = allVals.map(val => {
+          const valLower = val.toLowerCase();
+          const dataCount = baseRows.filter(row => String(row[col]).trim() === val).length;
+          const matchCount = baseRows.filter(row => {
+            if (String(row[col]).trim() !== val) return false;
+            for (const oc of activeCondCols) {
+              if (oc === col) continue;
+              if (!selectedVals[oc].has(String(row[oc]).trim())) return false;
+            }
+            if (keywordsLower.length) {
+              const rowTxt = displayCols.map(h => String(row[h])).join(' ').toLowerCase();
+              if (!keywordsLower.every(kw => rowTxt.includes(kw))) return false;
+            }
+            return true;
+          }).length;
+
+          const active = selectedVals[col]?.has(val) ? 1 : 0;
+          const matchedIdxs = getMatchedKeywordIndices(val, keywordsLower);
+          const isExcluded = excludesLower.some(ex => valLower.includes(ex));
+          const firstIdx = matchedIdxs.length ? matchedIdxs[0] : 999;
+          return { val, matchCount, dataCount, active, matchedIdxs, firstIdx, isExcluded };
+        });
+
+        // 기본 정렬: 매칭률 우선
+        valStats.sort((a, b) => {
+          if (b.active !== a.active) return b.active - a.active;
+          if (b.matchedIdxs.length !== a.matchedIdxs.length) return b.matchedIdxs.length - a.matchedIdxs.length;
+          if (a.firstIdx !== b.firstIdx) return a.firstIdx - b.firstIdx;
+          if (b.matchCount !== a.matchCount) return b.matchCount - a.matchCount;
+          if (b.dataCount !== a.dataCount) return b.dataCount - a.dataCount;
+          return a.val.localeCompare(b.val, 'ko');
+        });
+
+        valStats.forEach(st => {
+          const btn = document.createElement('button');
+          btn.className = 'chip ' + (st.active ? 'active ' : '') + (st.isExcluded ? 'excluded ' : '') + (st.matchCount === 0 && !st.active ? 'zero' : '');
+          const highlightedVal = highlightKeywordsHtml(st.val, keywords);
+          btn.innerHTML = '<span>' + highlightedVal + ' (' + st.matchCount + '/' + st.dataCount + ')</span>';
+
+          btn.onclick = () => {
+            if (!selectedVals[col]) selectedVals[col] = new Set();
+            if (selectedVals[col].has(st.val)) selectedVals[col].delete(st.val);
+            else selectedVals[col].add(st.val);
+            render();
+          };
+          chipsDiv.appendChild(btn);
+        });
+
+        block.appendChild(chipsDiv);
+        fv.appendChild(block);
+      });
+    }
+
+    let scored = baseRows.map(row => {
+      const rowTextAll = headers.map(h => String(row[h])).join(' ').toLowerCase();
+      let matched = 0;
+      const missingCols = new Set();
+      const mismatchVals = [];
+
+      activeCondCols.forEach(col => {
+        const rv = String(row[col]).trim();
+        if (selectedVals[col].has(rv)) matched++;
+        else {
+          missingCols.add(col);
+          mismatchVals.push(rv || '없음');
+        }
+      });
+
+      keywords.forEach((kw, idx) => {
+        if (rowTextAll.includes(keywordsLower[idx])) matched++;
+      });
+
+      const score = totalConds === 0 ? 100 : Math.round((matched / totalConds) * 100);
+      const dupKey = displayCols.map(h => String(row[h]).trim()).join('||');
+      return { row, matched, totalConds, score, missingCols, mismatchVals, dupKey };
+    });
+
+    if (!allowPartial || totalConds === 0) {
+      scored = scored.filter(x => x.score === 100);
+    } else {
+      scored = scored.filter(x => x.matched > 0).sort((a, b) => b.score - a.score);
+    }
+
+    const dupMap = new Map();
+    scored.forEach(item => dupMap.set(item.dupKey, (dupMap.get(item.dupKey) || 0) + 1));
+
+    let displayItems = [];
+    if (groupDup) {
+      const seen = new Set();
+      scored.forEach(item => {
+        if (!seen.has(item.dupKey)) {
+          seen.add(item.dupKey);
+          displayItems.push({ ...item, dupCount: dupMap.get(item.dupKey) });
+        }
+      });
+    } else {
+      displayItems = scored.map(item => ({ ...item, dupCount: dupMap.get(item.dupKey) }));
+    }
+
+    renderResults(scored.length, displayItems, displayCols, keywords, excludes);
+  }
+
+  function renderResults(totalRowCount, items, displayCols, keywords, excludes) {
+    const exactCount = items.filter(x => x.score === 100).length;
+    const dupTotal = items.filter(x => x.dupCount > 1).length;
+    document.getElementById('exportMeta').textContent = '출력 일시: ' + new Date().toLocaleString('ko-KR');
+    document.getElementById('resultSummary').textContent =
+      '총 ' + totalRowCount.toLocaleString() + '대 (' + items.length.toLocaleString() + '종 표시 / 완벽 일치 ' + exactCount + '종 / 중복 옵션 ' + dupTotal + '종)';
+
+    const rkw = document.getElementById('resultKwButtons');
+    rkw.innerHTML = '';
+    if (keywords.length > 0 || excludes.length > 0) {
+      const lbl = document.createElement('span');
+      lbl.className = 'bar-label';
+      lbl.textContent = '검색 입력값:';
+      rkw.appendChild(lbl);
+      keywords.forEach(kw => {
+        const b = document.createElement('button');
+        b.className = 'kw-btn';
+        b.innerHTML = escapeHtml(kw) + ' <span class="x">×</span>';
+        b.onclick = () => removeKeyword(kw);
+        rkw.appendChild(b);
+      });
+      excludes.forEach(ex => {
+        const b = document.createElement('button');
+        b.className = 'kw-btn excl';
+        b.innerHTML = '제외: ' + escapeHtml(ex) + ' <span class="x">×</span>';
+        b.onclick = () => removeExclude(ex);
+        rkw.appendChild(b);
+      });
+    }
+
+    const rl = document.getElementById('resultList');
+    rl.innerHTML = '';
+    if (items.length === 0) {
+      rl.innerHTML = '<div class="empty-msg">조건에 맞는 재고가 없습니다.</div>';
+      return;
+    }
+
+    const maxDisplay = 150;
+    items.slice(0, maxDisplay).forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'result-item';
+
+      const top = document.createElement('div');
+      top.className = 'result-top';
+
+      const badge = document.createElement('span');
+      badge.className = 'badge ' + (item.score === 100 ? 'b-100' : 'b-part');
+      badge.textContent = item.score === 100
+        ? '완벽 일치 100%'
+        : '일치율 ' + item.score + '% (' + item.matched + '/' + item.totalConds + ')';
+      top.appendChild(badge);
+
+      const dupBadge = document.createElement('span');
+      dupBadge.className = 'badge b-dup';
+      dupBadge.textContent = item.dupCount > 1 ? '동일옵션 중복 ' + item.dupCount + '대' : '단일 재고 1대';
+      top.appendChild(dupBadge);
+
+      if (item.mismatchVals.length > 0) {
+        const missBadge = document.createElement('span');
+        missBadge.className = 'badge b-miss';
+        missBadge.textContent = '불일치: ' + item.mismatchVals.join(', ');
+        top.appendChild(missBadge);
+      }
+      div.appendChild(top);
+
+      const grid = document.createElement('div');
+      grid.className = 'result-grid';
+      displayCols.forEach(h => {
+        const valStr = item.row[h] !== '' ? String(item.row[h]) : '-';
+        const kv = document.createElement('div');
+        kv.className = 'kv ' + (item.missingCols.has(h) ? 'mismatch' : '');
+        const k = document.createElement('span');
+        k.className = 'k';
+        k.textContent = h;
+        const v = document.createElement('span');
+        v.className = 'v';
+        v.innerHTML = highlightKeywordsHtml(valStr, keywords);
+        kv.appendChild(k);
+        kv.appendChild(v);
+        grid.appendChild(kv);
+      });
+      div.appendChild(grid);
+      rl.appendChild(div);
+    });
+
+    if (items.length > maxDisplay) {
+      const more = document.createElement('div');
+      more.className = 'empty-msg';
+      more.textContent = '상위 ' + maxDisplay + '건만 표시 중입니다.';
+      rl.appendChild(more);
+    }
+  }
+
+  // 카드 단위로 페이지 분할하여 카드가 잘리지 않고 다음 페이지로 넘어가도록 캔버스 조각 생성
+  async function renderPagedCanvases(exportEl) {
+    const pxWidth = 794;
+    const pageWmm = 210, pageHmm = 297, marginMm = 8;
+    const printableWmm = pageWmm - marginMm * 2;
+    const printableHmm = pageHmm - marginMm * 2;
+    const maxPageHeightPx = Math.floor((pxWidth * printableHmm) / printableWmm);
+
+    const clone = exportEl.cloneNode(true);
+    clone.style.position = 'fixed';
+    clone.style.left = '-10000px';
+    clone.style.top = '0';
+    clone.style.width = pxWidth + 'px';
+    clone.style.background = '#ffffff';
+    clone.style.zIndex = '-1';
+    document.body.appendChild(clone);
+
+    // 페이지에 들어갈 단위 블록(.export-header, .active-bar, .result-item, .empty-msg) 측정
+    const blocks = [];
+    const headerEl = clone.querySelector('.export-header');
+    const kwBarEl = clone.querySelector('#resultKwButtons');
+    const listEl = clone.querySelector('#resultList');
+
+    const headerCanvas = await html2canvas(headerEl, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+    blocks.push({ canvas: headerCanvas, cssHeight: headerCanvas.height / 2 });
+
+    if (kwBarEl && kwBarEl.children.length > 0) {
+      const kwCanvas = await html2canvas(kwBarEl, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+      blocks.push({ canvas: kwCanvas, cssHeight: kwCanvas.height / 2 });
+    }
+
+    const itemEls = [...listEl.children];
+    for (const el of itemEls) {
+      const c = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+      blocks.push({ canvas: c, cssHeight: c.height / 2 });
+    }
+
+    document.body.removeChild(clone);
+
+    const pages = [];
+    let currentPageBlocks = [];
+    let currentHeight = 0;
+    const gapCss = 6;
+
+    for (const blk of blocks) {
+      const needed = currentPageBlocks.length === 0 ? blk.cssHeight : currentHeight + gapCss + blk.cssHeight;
+      if (needed > maxPageHeightPx && currentPageBlocks.length > 0) {
+        pages.push(currentPageBlocks);
+        currentPageBlocks = [blk];
+        currentHeight = blk.cssHeight;
+      } else {
+        currentPageBlocks.push(blk);
+        currentHeight = needed;
+      }
+    }
+    if (currentPageBlocks.length > 0) {
+      pages.push(currentPageBlocks);
+    }
+
+    const pageCanvases = pages.map(pBlocks => {
+      const totalH = pBlocks.reduce((acc, b, idx) => acc + b.cssHeight + (idx > 0 ? gapCss : 0), 0);
+      const out = document.createElement('canvas');
+      out.width = pxWidth * 2;
+      out.height = Math.max(1, Math.ceil(totalH * 2));
+      const ctx = out.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, out.width, out.height);
+
+      let y = 0;
+      pBlocks.forEach((b, idx) => {
+        if (idx > 0) y += gapCss * 2;
+        ctx.drawImage(b.canvas, 0, y);
+        y += b.canvas.height;
+      });
+      return out;
+    });
+
+    return { pageCanvases, pxWidth, pageWmm, pageHmm, marginMm, printableWmm };
+  }
+
+  async function exportPNG() {
+    const el = document.getElementById('exportArea');
+    const { pageCanvases } = await renderPagedCanvases(el);
+    const dateStr = new Date().toISOString().slice(0, 10);
+
+    pageCanvases.forEach((canvas, idx) => {
+      const link = document.createElement('a');
+      const suffix = pageCanvases.length > 1 ? '_p' + (idx + 1) : '';
+      link.download = '재고매칭결과_' + dateStr + suffix + '.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
+  }
+
+  async function exportPDF() {
+    const { jsPDF } = window.jspdf;
+    const el = document.getElementById('exportArea');
+    const { pageCanvases, pageWmm, marginMm, printableWmm } = await renderPagedCanvases(el);
+    const pdf = new jsPDF('p', 'mm', 'a4');
+
+    pageCanvases.forEach((canvas, idx) => {
+      if (idx > 0) pdf.addPage();
+      const imgData = canvas.toDataURL('image/png');
+      const imgH = (canvas.height * printableWmm) / canvas.width;
+      pdf.addImage(imgData, 'PNG', marginMm, marginMm, printableWmm, imgH);
+    });
+
+    pdf.save('재고매칭결과_' + new Date().toISOString().slice(0, 10) + '.pdf');
+  }
+
+  document.getElementById('keywordInput').addEventListener('input', render);
+  document.getElementById('excludeInput').addEventListener('input', render);
+  document.getElementById('matchMode').addEventListener('change', render);
+  document.getElementById('groupDup').addEventListener('change', render);
+  document.getElementById('btnExportPNG').addEventListener('click', exportPNG);
+  document.getElementById('btnExportPDF').addEventListener('click', exportPDF);
+  document.getElementById('btnReset').addEventListener('click', () => {
+    selectedVals = {};
+    document.getElementById('keywordInput').value = '';
+    document.getElementById('excludeInput').value = '';
+    render();
+  });
+  document.getElementById('btnFilterAll').addEventListener('click', () => {
+    activeCols = new Set(headers);
+    renderColSelectors();
+    render();
+  });
+  document.getElementById('btnFilterNone').addEventListener('click', () => {
+    activeCols = new Set();
+    selectedVals = {};
+    renderColSelectors();
+    render();
+  });
+  document.getElementById('btnSaveHeaderFav').addEventListener('click', () => {
+    if (activeCols.size === 0) return alert('저장할 열을 먼저 선택해주세요.');
+    const name = prompt('이 헤더 조합의 즐겨찾기 이름을 입력하세요:', '상담용 조합 ' + (headerFavs.length + 1));
+    if (!name) return;
+    headerFavs.push({ name: name.trim(), cols: [...activeCols] });
+    saveHeaderFavs();
+    renderHeaderFavs();
+  });
+
+  loadCache(cached => {
+    if (cached && cached.rows && cached.rows.length) {
+      initData(cached.rows, cached.name, cached.time);
+    }
+  });
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+</script>
+</body>
+</html>
